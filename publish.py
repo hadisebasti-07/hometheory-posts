@@ -106,7 +106,10 @@ def cmd_next(args):
         print("Already posted today (SGT); nothing to do."); return
     if ("--gap" in args or "--window" in args) and last and (now.date() - last).days < gap:
         print(f"Last post was {last}; next is due {last + dt.timedelta(days=gap)} (every {gap} days)."); return
-    nxt = next(((n, d, m) for n, d, m in items() if m.get("approved") and not m.get("posted_at")), None)
+    held = lambda m: m.get("not_before") and now.date() < dt.date.fromisoformat(m["not_before"])   # post.json "not_before": "YYYY-MM-DD" (SGT)
+    nxt = next(((n, d, m) for n, d, m in items() if m.get("approved") and not m.get("posted_at") and not held(m)), None)
+    if not nxt and any(m.get("approved") and not m.get("posted_at") and held(m) for _, _, m in items()):
+        print("Next approved post is held by its not_before date; nothing to do today."); return
     if not nxt:
         raise SystemExit("Nothing approved in the queue - add a post with queue_add.sh")
     name, d, meta = nxt
@@ -132,7 +135,7 @@ def cmd_check(args):
 def cmd_status(_):
     last = last_posted_sgt_date()
     for n, _, m in items():
-        state = f"posted {m['posted_at']}  {m.get('permalink', '')}" if m.get("posted_at") else ("approved" if m.get("approved") else "awaiting approval")
+        state = f"posted {m['posted_at']}  {m.get('permalink', '')}" if m.get("posted_at") else (("approved" + (f", not before {m['not_before']}" if m.get("not_before") else "")) if m.get("approved") else "awaiting approval")
         print(f"{n:42s} {state}")
     if last:
         print(f"\nLast post: {last} SGT · next due: {last + dt.timedelta(days=DEFAULT_GAP_DAYS)}")
